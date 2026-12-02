@@ -6,6 +6,11 @@
 #include "TGraph.h"
 #include "TLatex.h"
 #include "TPaveText.h"
+#include "TMatrixD.h"
+#include "TVectorD.h"
+#include "TDecompSVD.h"
+#include "TDecompChol.h"
+#include "TMath.h"
 #include <iostream>
 #include <algorithm>
 #include <stdexcept>
@@ -162,6 +167,157 @@ std::vector<double> mattak::Waveforms::correctBlockOffsetsApproximate(
       corrected[idx] = static_cast<double>(radiant_data[chan][idx]) - offsets[b];
     }
   }
+
+  return corrected;
+}
+
+std::vector<double> mattak::Waveforms::computeBlockOffsetsFit(
+    int chan, int block_size, double sampling_rate, double max_frequency) const
+{
+  if (block_size <= 0)
+    throw std::invalid_argument("block_size must be positive");
+
+  if (chan < 0 || chan >= mattak::k::num_radiant_channels)
+    throw std::invalid_argument("channel index out of range");
+
+  const int n = mattak::k::num_radiant_samples;
+  const int n_blocks = n / block_size;
+  const double dt = 1.0 / sampling_rate;
+  const double dFreq = 1. / (n * dt);
+
+  const double block_width = block_size * dt; 
+
+  // Build trace
+  std::vector<double> trace(n);
+  for (int i = 0; i < n; ++i)
+    trace[i] = static_cast<double>(radiant_data[chan][i]);
+
+  // Compute FFT
+  auto spectrum = rfft(trace);
+  
+  // Compute number of frequency bins in [0, max_frequency)
+  int n_freq = spectrum.size();
+  int n_freq_lowpass = 0;
+  for (int k = 0; k < n_freq; ++k) {
+    const double f = k * dFreq; 
+    if (!(f > 0.0 && f < max_frequency))
+      break;
+    n_freq_lowpass++;
+  }
+
+  // check if condition for likely positive-definiteness is met
+  if(n_freq_lowpass < 10*n_blocks)
+    throw std::runtime_error("Number of frequency bins is < 10x the number of blocks! Matrix may not be positive definite!");
+
+  // Collect "data" to be fit in range [0, max_frequency)
+  std::vector<double> angFreq(n_freq_lowpass);
+  std::vector<double> specMag(n_freq_lowpass);
+  std::vector<double> specPhase(n_freq_lowpass);
+  for (int k = 0; k < n_freq_lowpass; ++k) {
+    const double f = k * dFreq;
+    angFreq[k] = f;
+    
+    specMag[k] = std::abs(spectrum[k]);
+    specPhase[k] = std::arg(spectrum[k]);
+  }
+
+  // Calculate the constants of the "model" whose parameters are solved for
+  // Note that since the blocks are all equal width, the model parameters' magnitudes are block-independent
+  std::vector<double> constMag(n_freq_lowpass);  
+  std::vector< std::vector<double> > constPhase(n_blocks, std::vector<double>(n_freq_lowpass));  
+  for (int k = 0; k < n_freq_lowpass; ++k) {
+    const double thisAngFreq = angFreq[k];
+
+    if (thisAngFreq == 0) 
+      constMag[k] = block_width / dt;
+    else
+      constMag[k] = TMath::Sin(block_width * thisAngFreq / 2.) / TMath::Sin(dt * thisAngFreq / 2.);
+
+    for (int b = 0; b < n_blocks; ++b) {
+      const double block_start = b * block_width; // start time of the block 
+
+      constPhase[b][k] = -thisAngFreq*(block_width / 2. + block_start);
+    }
+  }
+
+  // Calculate the block offsets
+  // we do this by minimizing the squared error between the low passed spectrum and the block offsets model
+  // since the model is linear in its parameters, this can be done exactly by solving a matrix equation, so we start by setting that up
+  // note that the squared error has been simplified here so it can be written directly in terms of real numbers
+  
+  // first we construct the matrix and vector
+  TMatrixDSym M(n_blocks);
+  TVectorD b(n_blocks);
+  for (int b1 = 0; b1 < n_blocks; ++b1) {
+    
+    std::vector<double>& constMag1 = constMag; // magnitude is block-independent
+    std::vector<double>& constPhase1 = constPhase[b1];
+   
+    // construct matrix element 
+    for (int b2 = 0; b2 <= n_blocks; ++b2) {
+
+      std::vector<double>& constMag2 = constMag; // magnitude is block-independent
+      std::vector<double>& constPhase2 = constPhase[b2];
+
+      double valM = 0.;
+      for (int k = 0; k < n_freq_lowpass; ++k)
+        valM += constMag1[k] * constMag2[k] * TMath::Cos(constPhase1[k] - constPhase2[k]);
+    
+      M(b1, b2) = valM;
+    }
+
+    // construct vector element
+    double valb = 0.;
+    for (int k = 0; k < n_freq_lowpass; ++k) 
+      valb += specMag[k] * constMag1[k] * TMath::Cos(specPhase[k] - constPhase1[k]);
+    b(b1) = valb;    
+  }
+
+  // now we solve the equation M*A = b, where A is a vector of block offset amplitudes
+  TDecompChol chol(M); // fast, but requires M be positive-definite (which should be the case here)
+  Bool_t ok;
+  TVectorD A = chol.Solve(b, ok);
+  if(!ok) {
+    // if this ever happens, its possible the matrix M is somehow not positive definite,
+    // in which case we fallback to TDecompSVD (will be a bit slower but workable)
+    std::cerr << "Block offsets were not solvable via Cholesky decomposition, matrix may not be positive definite." << std::endl;
+    std::cerr << "Falling back to SVD..." << std::endl;
+    TDecompSVD svd(M);
+    A = svd.Solve(b, ok);
+
+    if(!ok) // if this breaks, there's probably some bug or something weird about the data
+      throw std::runtime_error("Block offsets could not be solved for!"); 
+  }
+
+  // convert TVectorD back to a standard vector
+  std::vector<double> offsets(A.GetMatrixArray(), A.GetMatrixArray() + A.GetNrows());
+  
+  return offsets; 
+}
+
+std::vector<double> mattak::Waveforms::correctBlockOffsetsFit(
+    int chan, int block_size, double sampling_rate, double max_frequency) const
+{
+  const auto offsets = computeBlockOffsetsFit(chan, block_size, sampling_rate, max_frequency);
+
+  const int n = mattak::k::num_radiant_samples;
+  const int n_blocks = n / block_size;
+
+  std::vector<double> corrected(n, 0.0);
+
+  // remove block offsets
+  for (int b = 0; b < n_blocks; ++b) {
+    for (int i = 0; i < block_size; ++i) {
+      const int idx = b * block_size + i;
+      corrected[idx] = static_cast<double>(radiant_data[chan][idx]) - offsets[b];
+    }
+  }
+
+  // zero mean
+  const double global_mean = std::accumulate(corrected.begin(),
+                                             corrected.end(), 0.0) / (double)n;
+  for (int i = 0; i < n; ++i)
+    corrected[i] -= global_mean;
 
   return corrected;
 }
