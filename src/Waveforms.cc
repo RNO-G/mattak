@@ -200,14 +200,10 @@ std::vector<double> mattak::Waveforms::computeBlockOffsetsFit(
   int n_freq_lowpass = 0;
   for (int k = 0; k < n_freq; ++k) {
     const double f = k * dFreq; 
-    if (!(f > 0.0 && f < max_frequency))
+    if (!(f < max_frequency))
       break;
     n_freq_lowpass++;
   }
-
-  // check if condition for likely positive-definiteness is met
-  if(n_freq_lowpass < 10*n_blocks)
-    throw std::runtime_error("Number of frequency bins is < 10x the number of blocks! Matrix may not be positive definite!");
 
   // Collect "data" to be fit in range [0, max_frequency)
   std::vector<double> angFreq(n_freq_lowpass);
@@ -215,7 +211,7 @@ std::vector<double> mattak::Waveforms::computeBlockOffsetsFit(
   std::vector<double> specPhase(n_freq_lowpass);
   for (int k = 0; k < n_freq_lowpass; ++k) {
     const double f = k * dFreq;
-    angFreq[k] = f;
+    angFreq[k] = 2. * M_PI * f;
     
     specMag[k] = std::abs(spectrum[k]);
     specPhase[k] = std::arg(spectrum[k]);
@@ -236,7 +232,7 @@ std::vector<double> mattak::Waveforms::computeBlockOffsetsFit(
     for (int b = 0; b < n_blocks; ++b) {
       const double block_start = b * block_width; // start time of the block 
 
-      constPhase[b][k] = -thisAngFreq*(block_width / 2. + block_start);
+      constPhase[b][k] = -thisAngFreq*((block_width - dt) / 2. + block_start);
     }
   }
 
@@ -254,7 +250,7 @@ std::vector<double> mattak::Waveforms::computeBlockOffsetsFit(
     std::vector<double>& constPhase1 = constPhase[b1];
    
     // construct matrix element 
-    for (int b2 = 0; b2 <= n_blocks; ++b2) {
+    for (int b2 = 0; b2 <= b1; ++b2) {
 
       std::vector<double>& constMag2 = constMag; // magnitude is block-independent
       std::vector<double>& constPhase2 = constPhase[b2];
@@ -264,6 +260,7 @@ std::vector<double> mattak::Waveforms::computeBlockOffsetsFit(
         valM += constMag1[k] * constMag2[k] * TMath::Cos(constPhase1[k] - constPhase2[k]);
     
       M(b1, b2) = valM;
+      M(b2, b1) = valM; // symmetrize
     }
 
     // construct vector element
@@ -281,6 +278,7 @@ std::vector<double> mattak::Waveforms::computeBlockOffsetsFit(
     // if this ever happens, its possible the matrix M is somehow not positive definite,
     // in which case we fallback to TDecompSVD (will be a bit slower but workable)
     std::cerr << "Block offsets were not solvable via Cholesky decomposition, matrix may not be positive definite." << std::endl;
+    std::cerr << "If this happens often, there may be a bug or something weird about the data." << std::endl;
     std::cerr << "Falling back to SVD..." << std::endl;
     TDecompSVD svd(M);
     A = svd.Solve(b, ok);
