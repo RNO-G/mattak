@@ -137,6 +137,13 @@ namespace mattak
       std::vector<double> correctBlockOffsetsFit(int chan, int block_size, 
                                                           double sampling_rate, 
                                                           double max_frequency) const;
+      std::vector<double> computeBlockOffsetsAuto(int chan, int block_size, 
+                                                          double sampling_rate, 
+                                                          double max_frequency) const;
+      std::vector<double> correctBlockOffsetsAuto(int chan, int block_size, 
+                                                          double sampling_rate, 
+                                                          double max_frequency) const;
+                                            
 
       virtual TGraph * makeGraph(int chan, bool ns = true) const;
       virtual TVirtualPad* drawWaveforms(const WaveformPlotOptions & opt = WaveformPlotOptions(), TVirtualPad * where = nullptr) const;

@@ -320,6 +320,78 @@ std::vector<double> mattak::Waveforms::correctBlockOffsetsFit(
   return corrected;
 }
 
+std::vector<double> mattak::Waveforms::computeBlockOffsetsAuto(
+    int chan, int block_size, double sampling_rate, double max_frequency) const
+{
+    if (block_size <= 0)
+        throw std::invalid_argument("block_size must be positive");
+
+    if (chan < 0 || chan >= mattak::k::num_radiant_channels)
+        throw std::invalid_argument("channel index out of range");
+
+    const int n = mattak::k::num_radiant_samples;
+    const int n_blocks = n / block_size;
+
+    // First compute approximate offsets
+    auto approx_offsets = computeBlockOffsetsApproximate(chan, block_size, sampling_rate, max_frequency);
+
+    // Get the original trace for Vrms calculation
+    std::vector<double> trace(n);
+    for (int i = 0; i < n; ++i)
+        trace[i] = static_cast<double>(radiant_data[chan][i]);
+
+    // Calculate Vrms
+    double sum = 0.0, sum_sq = 0.0;
+    for (double v : trace) {
+        sum += v;
+        sum_sq += v * v;
+    }
+    double mean = sum / n;
+    double variance = (sum_sq / n) - (mean * mean);
+    double vrms = sqrt(variance);
+
+    // Find maximum absolute offset
+    double max_offset = 0.0;
+    for (double offset : approx_offsets) {
+        double abs_offset = std::abs(offset);
+        if (abs_offset > max_offset) {
+            max_offset = abs_offset;
+        }
+    }
+
+    // Decide whether to use approximate or fit based on threshold
+    bool perform_fit = max_offset > 0.5 * vrms;
+
+    if (perform_fit) {
+        std::cerr << "Trace has large block offsets (>"
+                  << static_cast<int>(100 * max_offset / vrms)
+                  << "% of Vrms), removing by fitting." << std::endl;
+        return computeBlockOffsetsFit(chan, block_size, sampling_rate, max_frequency);
+    } else {
+        return approx_offsets;
+    }
+}
+
+std::vector<double> mattak::Waveforms::correctBlockOffsetsAuto(
+    int chan, int block_size, double sampling_rate, double max_frequency) const
+{
+    const auto offsets = computeBlockOffsetsAuto(chan, block_size, sampling_rate, max_frequency);
+
+    const int n = mattak::k::num_radiant_samples;
+    const int n_blocks = n / block_size;
+
+    std::vector<double> corrected(n, 0.0);
+
+    for (int b = 0; b < n_blocks; ++b) {
+        for (int i = 0; i < block_size; ++i) {
+            const int idx = b * block_size + i;
+            corrected[idx] = static_cast<double>(radiant_data[chan][idx]) - offsets[b];
+        }
+    }
+
+    return corrected;
+}
+
 mattak::CalibratedWaveforms::CalibratedWaveforms(const Waveforms & wf, const Header & hdr,  const VoltageCalibration & vc, bool isOldFirmware)
 {
   run_number = wf.run_number;
