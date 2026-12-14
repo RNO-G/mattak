@@ -84,8 +84,8 @@ for st in ${STATIONS} ; do
         # Rename the calibration file to a new standard name (including run number rather than time stamps)
         # With an update of the daq software this will become obsolete, as the calibration file will be named
         # correctly from the start. Until then, we need to rename it here.
-        run_cmd mv "${calibration_file[0]}" "${rootdir}/volCalConsts_pol9_s${st}_${brun}.root"
-        run_cmd cp -p "${rootdir}/volCalConsts_pol9_s${st}_${brun}.root" "${stagedir}/volCalConsts_pol9_s${st}_${brun}.root"
+        run_cmd mv "${calibration_file[0]}" "${rootdir}/volCalConsts_s${st}_${brun}.root"
+        run_cmd cp -p "${rootdir}/volCalConsts_s${st}_${brun}.root" "${stagedir}/volCalConsts_s${st}_${brun}.root"
       fi
 
       log_info "RUN rno-g-combine"
