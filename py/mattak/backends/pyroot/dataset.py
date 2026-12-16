@@ -41,6 +41,7 @@ class Dataset(mattak.Dataset.AbstractDataset):
     def __init__(self, station : int, run : int, data_path : str,
                  verbose : bool = False, skip_incomplete : bool = True,
                  read_daq_status : bool = True, read_run_info : bool = True,
+                 normalize_thresholds: Optional[bool] = False,
                  preferred_file : Optional[str] = None,
                  voltage_calibration : Optional[Union[str, bool, TypeVar('ROOT.mattak.VoltageCalibration')]] = None,
                  cache_calibration : Optional[bool] = True):
@@ -52,6 +53,7 @@ class Dataset(mattak.Dataset.AbstractDataset):
         self.backend = "pyroot"
         self.__read_daq_status = read_daq_status
         self.__read_run_info = read_run_info
+        self.__normalize_thresholds = normalize_thresholds
 
         opt = ROOT.mattak.DatasetOptions()
         self.ds = ROOT.mattak.Dataset()
@@ -153,6 +155,18 @@ class Dataset(mattak.Dataset.AbstractDataset):
                 lowphasedTrigThrs = numpy.array(daq_status.lt_phased_trigger_thresholds)
             except AttributeError:
                 lowphasedTrigThrs = None
+
+            if self.__normalize_thresholds and self.__read_run_info:
+                for ch in range(4):
+                    flower_gain = numpy.array(self.ds.info().flower_codes[0].gain(ch))
+                    lowTrigThrs[ch] = lowTrigThrs[ch] / flower_gain * 2 / 2**8
+                
+                flower_channel_rms = numpy.array(self.ds.info().flower_codes[0].rms)
+                flower_coherent_rms = numpy.sum(flower_channel_rms**2)
+                try:
+                    lowphasedTrigThrs = lowphasedTrigThrs / flower_coherent_rms
+                except TypeError:
+                    lowphasedTrigThrs = None          
 
         # now use Dataset's faster sample rate getter
         sampleRate = self.ds.radiantSampleRate() / 1000

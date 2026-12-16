@@ -443,6 +443,7 @@ class AbstractDataset(ABC):
 def Dataset(station : int = 0, run : int = 0, data_path : Optional[str] = None, backend : str= "auto",
             verbose : Optional[bool] = None, skip_incomplete : bool = True,
             read_daq_status : bool = True, read_run_info : bool = True,
+            normalize_thresholds: Optional[bool] = False,
             preferred_file : Optional[str] = None,
             voltage_calibration : Optional[Union[str, bool, TypeVar('ROOT.mattak.VoltageCalibration')]] = None,
             cache_calibration : Optional[bool] = True,
@@ -504,6 +505,10 @@ def Dataset(station : int = 0, run : int = 0, data_path : Optional[str] = None, 
     read_run_info : bool
         Self-explanatory. Avoiding reading them may speed things up or work around
         the files not being there for some reason.
+
+    normalize_thresholds: bool
+        Normalize the FLOWER's trigger thresholds to Volts (Hi-Lo) or factors of the
+        coherent sum's RMS
 
     skip_incomplete : bool
         Affects what happens when a dataset is incomplete (telemetered - send by satellite).
@@ -585,7 +590,7 @@ def Dataset(station : int = 0, run : int = 0, data_path : Optional[str] = None, 
         import mattak.backends.pyroot.dataset
         return mattak.backends.pyroot.dataset.Dataset(
             station, run, data_path, verbose=verbose, skip_incomplete=skip_incomplete, read_daq_status=read_daq_status,
-            read_run_info=read_run_info, preferred_file=preferred_file, voltage_calibration=voltage_calibration,
+            read_run_info=read_run_info, normalize_thresholds=normalize_thresholds, preferred_file=preferred_file, voltage_calibration=voltage_calibration,
             cache_calibration=cache_calibration)
 
     else:
