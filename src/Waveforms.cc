@@ -94,7 +94,7 @@ void mattak::computeBlockOffsetsApproximate(const std::vector<double>& trace, st
   const double dt = 1.0 / sampling_rate;
 
   // Compute FFT
-  auto spectrum = rfft(trace);
+  auto spectrum = rfft(trace, sampling_rate);
 
   // Zero out frequencies outside [0, max_frequency]
   int n_freq = spectrum.size();
@@ -105,7 +105,7 @@ void mattak::computeBlockOffsetsApproximate(const std::vector<double>& trace, st
   }
 
   // Inverse FFT to get filtered trace
-  auto filtered_trace = irfft(spectrum, n);
+  auto filtered_trace = irfft(spectrum, n, sampling_rate);
 
   // Compute global mean of raw trace
   double global_mean = std::accumulate(trace.begin(), trace.end(), 0.0) / n;
@@ -136,7 +136,7 @@ void mattak::computeBlockOffsetsFit(const std::vector<double>& trace, std::vecto
   const double block_width = block_size * dt; 
 
   // Compute FFT
-  auto spectrum = rfft(trace);
+  auto spectrum = rfft(trace, sampling_rate);
   
   // Compute number of frequency bins in [0, max_frequency)
   int n_freq = spectrum.size();
@@ -152,11 +152,12 @@ void mattak::computeBlockOffsetsFit(const std::vector<double>& trace, std::vecto
   std::vector<double> angFreq(n_freq_lowpass);
   std::vector<double> specMag(n_freq_lowpass);
   std::vector<double> specPhase(n_freq_lowpass);
+  const double fft_scale = std::sqrt(2.0) / sampling_rate;
   for (int k = 0; k < n_freq_lowpass; ++k) {
     const double f = k * dFreq;
     angFreq[k] = 2. * M_PI * f;
     
-    specMag[k] = std::abs(spectrum[k]);
+    specMag[k] = std::abs(spectrum[k]) / fft_scale; // account for FFT normalization convention
     specPhase[k] = std::arg(spectrum[k]);
   }
 
