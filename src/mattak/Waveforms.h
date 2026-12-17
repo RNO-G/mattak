@@ -21,6 +21,26 @@ typedef int rno_g_waveform_t;
 
 namespace mattak
 {
+
+  enum OffsetCorrectionStrategy 
+  {
+      MEDIAN,
+      APPROX,
+      FIT,
+      AUTO 
+  };
+
+  // block offset correction functions
+  void computeBlockOffsetsMedian(const std::vector<double>& trace, std::vector<double>& offsets, int block_size);
+  void computeBlockOffsetsApproximate(const std::vector<double>& trace, std::vector<double>& offsets, int block_size, double sampling_rate, double max_frequency);
+  void computeBlockOffsetsFit(const std::vector<double>& trace, std::vector<double>& offsets, int block_size, double sampling_rate, double max_frequency);
+  void computeBlockOffsetsAuto(const std::vector<double>& trace, std::vector<double>& offsets, int block_size, double sampling_rate, double max_frequency);
+  void correctBlockOffsets(const std::vector<double>& trace, std::vector<double>& corrected_trace, const std::vector<double>& offsets, int block_size);
+  void applyBlockOffsetCorrection(const std::vector<double>& trace, std::vector<double>& corrected_trace, std::vector<double>& offsets, int block_size, 
+                                  double sampling_rate, double max_frequency, const OffsetCorrectionStrategy = OffsetCorrectionStrategy::FIT);
+  void applyBlockOffsetCorrection(const std::vector<int>& trace, std::vector<int>& corrected_trace, std::vector<int>& offsets, int block_size, 
+                                  double sampling_rate, double max_frequency, const OffsetCorrectionStrategy = OffsetCorrectionStrategy::FIT);
+
   struct WaveformPlotOptions
   {
 
@@ -122,27 +142,6 @@ namespace mattak
       //These are pedestal subtracted, so signed
       int16_t radiant_data[mattak::k::num_radiant_channels][mattak::k::num_radiant_samples] = {};
 
-      // New: block-offset helpers
-      std::vector<double> computeBlockOffsetsMedian(int chan, int block_size) const;
-      std::vector<double> correctBlockOffsetsMedian(int chan, int block_size) const;
-      std::vector<double> computeBlockOffsetsApproximate(int chan, int block_size, 
-                                                          double sampling_rate, 
-                                                          double max_frequency) const;
-      std::vector<double> correctBlockOffsetsApproximate(int chan, int block_size, 
-                                                          double sampling_rate, 
-                                                          double max_frequency) const;
-      std::vector<double> computeBlockOffsetsFit(int chan, int block_size, 
-                                                          double sampling_rate, 
-                                                          double max_frequency) const;
-      std::vector<double> correctBlockOffsetsFit(int chan, int block_size, 
-                                                          double sampling_rate, 
-                                                          double max_frequency) const;
-      std::vector<double> computeBlockOffsetsAuto(int chan, int block_size, 
-                                                          double sampling_rate, 
-                                                          double max_frequency) const;
-      std::vector<double> correctBlockOffsetsAuto(int chan, int block_size, 
-                                                          double sampling_rate, 
-                                                          double max_frequency) const;
                                             
 
       virtual TGraph * makeGraph(int chan, bool ns = true) const;

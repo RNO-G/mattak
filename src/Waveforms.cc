@@ -58,18 +58,16 @@ static double medianValue(const std::vector<double>& v)
   return copy[copy.size() / 2];
 }
 
-std::vector<double> mattak::Waveforms::computeBlockOffsetsMedian(int chan, int block_size) const
+void mattak::computeBlockOffsetsMedian(const std::vector<double>& trace, std::vector<double>& offsets, int block_size)
 {
   if (block_size <= 0)
     throw std::invalid_argument("block_size must be positive");
 
-  if (chan < 0 || chan >= mattak::k::num_radiant_channels)
-    throw std::invalid_argument("channel index out of range");
-
-  const int n = mattak::k::num_radiant_samples;
+  const int n = (int)trace.size();
   const int n_blocks = n / block_size;
 
-  std::vector<double> offsets(n_blocks, 0.0);
+  offsets.clear();
+  offsets.resize(n_blocks);
 
   for (int b = 0; b < n_blocks; ++b) {
     std::vector<double> chunk;
@@ -77,54 +75,26 @@ std::vector<double> mattak::Waveforms::computeBlockOffsetsMedian(int chan, int b
 
     for (int i = 0; i < block_size; ++i) {
       const int idx = b * block_size + i;
-      chunk.push_back(static_cast<double>(radiant_data[chan][idx]));
+      chunk.push_back(trace[idx]);
     }
 
     offsets[b] = medianValue(chunk);
   }
 
-  return offsets;
+  return;
 }
 
-std::vector<double> mattak::Waveforms::correctBlockOffsetsMedian(int chan, int block_size) const
-{
-  const auto offsets = computeBlockOffsetsMedian(chan, block_size);
-
-  const int n = mattak::k::num_radiant_samples;
-  const int n_blocks = n / block_size;
-
-  std::vector<double> corrected(n, 0.0);
-
-  for (int b = 0; b < n_blocks; ++b) {
-    for (int i = 0; i < block_size; ++i) {
-      const int idx = b * block_size + i;
-      corrected[idx] = static_cast<double>(radiant_data[chan][idx]) - offsets[b];
-    }
-  }
-
-  return corrected;
-}
-
-std::vector<double> mattak::Waveforms::computeBlockOffsetsApproximate(
-    int chan, int block_size, double sampling_rate, double max_frequency) const
+void mattak::computeBlockOffsetsApproximate(const std::vector<double>& trace, std::vector<double>& offsets, int block_size, double sampling_rate, double max_frequency)
 {
   if (block_size <= 0)
     throw std::invalid_argument("block_size must be positive");
 
-  if (chan < 0 || chan >= mattak::k::num_radiant_channels)
-    throw std::invalid_argument("channel index out of range");
-
-  const int n = mattak::k::num_radiant_samples;
+  const int n = (int)trace.size();
   const int n_blocks = n / block_size;
   const double dt = 1.0 / sampling_rate;
 
-  // Build trace
-  std::vector<double> trace(n);
-  for (int i = 0; i < n; ++i)
-    trace[i] = static_cast<double>(radiant_data[chan][i]);
-
   // Compute FFT
-  auto spectrum = rfft(trace);
+  auto spectrum = rfft(trace, sampling_rate);
 
   // Zero out frequencies outside [0, max_frequency]
   int n_freq = spectrum.size();
@@ -135,13 +105,14 @@ std::vector<double> mattak::Waveforms::computeBlockOffsetsApproximate(
   }
 
   // Inverse FFT to get filtered trace
-  auto filtered_trace = irfft(spectrum, n);
+  auto filtered_trace = irfft(spectrum, n, sampling_rate);
 
   // Compute global mean of raw trace
   double global_mean = std::accumulate(trace.begin(), trace.end(), 0.0) / n;
 
   // Compute per-block offsets from filtered trace
-  std::vector<double> offsets(n_blocks);
+  offsets.clear();
+  offsets.resize(n_blocks);
   for (int b = 0; b < n_blocks; ++b) {
     double sum = 0.0;
     for (int i = 0; i < block_size; ++i)
@@ -149,52 +120,23 @@ std::vector<double> mattak::Waveforms::computeBlockOffsetsApproximate(
     offsets[b] = sum / block_size + global_mean;
   }
 
-  return offsets;
+  return;
 }
 
-std::vector<double> mattak::Waveforms::correctBlockOffsetsApproximate(
-    int chan, int block_size, double sampling_rate, double max_frequency) const
-{
-  const auto offsets = computeBlockOffsetsApproximate(chan, block_size, sampling_rate, max_frequency);
-
-  const int n = mattak::k::num_radiant_samples;
-  const int n_blocks = n / block_size;
-
-  std::vector<double> corrected(n, 0.0);
-
-  for (int b = 0; b < n_blocks; ++b) {
-    for (int i = 0; i < block_size; ++i) {
-      const int idx = b * block_size + i;
-      corrected[idx] = static_cast<double>(radiant_data[chan][idx]) - offsets[b];
-    }
-  }
-
-  return corrected;
-}
-
-std::vector<double> mattak::Waveforms::computeBlockOffsetsFit(
-    int chan, int block_size, double sampling_rate, double max_frequency) const
+void mattak::computeBlockOffsetsFit(const std::vector<double>& trace, std::vector<double>& offsets, int block_size, double sampling_rate, double max_frequency)
 {
   if (block_size <= 0)
     throw std::invalid_argument("block_size must be positive");
 
-  if (chan < 0 || chan >= mattak::k::num_radiant_channels)
-    throw std::invalid_argument("channel index out of range");
-
-  const int n = mattak::k::num_radiant_samples;
+  const int n = (int)trace.size();
   const int n_blocks = n / block_size;
   const double dt = 1.0 / sampling_rate;
   const double dFreq = 1. / (n * dt);
 
   const double block_width = block_size * dt; 
 
-  // Build trace
-  std::vector<double> trace(n);
-  for (int i = 0; i < n; ++i)
-    trace[i] = static_cast<double>(radiant_data[chan][i]);
-
   // Compute FFT
-  auto spectrum = rfft(trace);
+  auto spectrum = rfft(trace, sampling_rate);
   
   // Compute number of frequency bins in [0, max_frequency)
   int n_freq = spectrum.size();
@@ -210,11 +152,12 @@ std::vector<double> mattak::Waveforms::computeBlockOffsetsFit(
   std::vector<double> angFreq(n_freq_lowpass);
   std::vector<double> specMag(n_freq_lowpass);
   std::vector<double> specPhase(n_freq_lowpass);
+  const double fft_scale = std::sqrt(2.0) / sampling_rate;
   for (int k = 0; k < n_freq_lowpass; ++k) {
     const double f = k * dFreq;
     angFreq[k] = 2. * M_PI * f;
     
-    specMag[k] = std::abs(spectrum[k]);
+    specMag[k] = std::abs(spectrum[k]) / fft_scale; // account for FFT normalization convention
     specPhase[k] = std::arg(spectrum[k]);
   }
 
@@ -289,59 +232,37 @@ std::vector<double> mattak::Waveforms::computeBlockOffsetsFit(
   }
 
   // convert TVectorD back to a standard vector
-  std::vector<double> offsets(A.GetMatrixArray(), A.GetMatrixArray() + A.GetNrows());
-  
-  return offsets; 
+  offsets.clear();
+  offsets.resize(n_blocks);
+  offsets.assign(A.GetMatrixArray(), A.GetMatrixArray() + A.GetNrows());
+ 
+  // adjust so that corrected trace is zero-meaned
+  const double trace_mean = std::accumulate(trace.begin(),
+                                            trace.end(), 0.0) / (double)n;
+  const double offset_mean = std::accumulate(offsets.begin(),
+                                             offsets.end(), 0.0) / (double)n_blocks;
+  for (int i = 0; i < n_blocks; ++i)
+    offsets[i] += trace_mean - offset_mean;
+ 
+  return; 
 }
 
-std::vector<double> mattak::Waveforms::correctBlockOffsetsFit(
-    int chan, int block_size, double sampling_rate, double max_frequency) const
-{
-  const auto offsets = computeBlockOffsetsFit(chan, block_size, sampling_rate, max_frequency);
-
-  const int n = mattak::k::num_radiant_samples;
-  const int n_blocks = n / block_size;
-
-  std::vector<double> corrected(n, 0.0);
-
-  // remove block offsets
-  for (int b = 0; b < n_blocks; ++b) {
-    for (int i = 0; i < block_size; ++i) {
-      const int idx = b * block_size + i;
-      corrected[idx] = static_cast<double>(radiant_data[chan][idx]) - offsets[b];
-    }
-  }
-
-  // zero mean
-  const double global_mean = std::accumulate(corrected.begin(),
-                                             corrected.end(), 0.0) / (double)n;
-  for (int i = 0; i < n; ++i)
-    corrected[i] -= global_mean;
-
-  return corrected;
-}
-
-std::vector<double> mattak::Waveforms::computeBlockOffsetsAuto(
-    int chan, int block_size, double sampling_rate, double max_frequency) const
+void mattak::computeBlockOffsetsAuto(const std::vector<double>& trace, std::vector<double>& offsets, int block_size, double sampling_rate, double max_frequency)
 {
     if (block_size <= 0)
         throw std::invalid_argument("block_size must be positive");
 
-    if (chan < 0 || chan >= mattak::k::num_radiant_channels)
-        throw std::invalid_argument("channel index out of range");
-
-    const int n = mattak::k::num_radiant_samples;
+    const int n = (int)trace.size();
     const int n_blocks = n / block_size;
 
+    offsets.clear();
+    offsets.resize(n_blocks);
+
     // First compute approximate offsets
-    auto approx_offsets = computeBlockOffsetsApproximate(chan, block_size, sampling_rate, max_frequency);
+    std::vector<double> approx_offsets(n_blocks);
+    computeBlockOffsetsApproximate(trace, approx_offsets, block_size, sampling_rate, max_frequency);
 
-    // Get the original trace for Vrms calculation
-    std::vector<double> trace(n);
-    for (int i = 0; i < n; ++i)
-        trace[i] = static_cast<double>(radiant_data[chan][i]);
-
-    // Calculate Vrms
+    // Calculate Vrms of original trace
     double sum = 0.0, sum_sq = 0.0;
     for (double v : trace) {
         sum += v;
@@ -367,30 +288,99 @@ std::vector<double> mattak::Waveforms::computeBlockOffsetsAuto(
         std::cerr << "Trace has large block offsets (>"
                   << static_cast<int>(100 * max_offset / vrms)
                   << "% of Vrms), removing by fitting." << std::endl;
-        return computeBlockOffsetsFit(chan, block_size, sampling_rate, max_frequency);
-    } else {
-        return approx_offsets;
-    }
+        computeBlockOffsetsFit(trace, offsets, block_size, sampling_rate, max_frequency);
+    } 
+    else 
+        offsets = approx_offsets; 
+
+    return;
 }
 
-std::vector<double> mattak::Waveforms::correctBlockOffsetsAuto(
-    int chan, int block_size, double sampling_rate, double max_frequency) const
+void mattak::correctBlockOffsets(const std::vector<double>& trace, std::vector<double>& corrected_trace, const std::vector<double>& offsets, int block_size)
 {
-    const auto offsets = computeBlockOffsetsAuto(chan, block_size, sampling_rate, max_frequency);
+  const int n = (int)trace.size(); 
+  const int n_blocks = n / block_size;
 
-    const int n = mattak::k::num_radiant_samples;
-    const int n_blocks = n / block_size;
+  corrected_trace.clear();
+  corrected_trace.resize(n);
 
-    std::vector<double> corrected(n, 0.0);
-
-    for (int b = 0; b < n_blocks; ++b) {
-        for (int i = 0; i < block_size; ++i) {
-            const int idx = b * block_size + i;
-            corrected[idx] = static_cast<double>(radiant_data[chan][idx]) - offsets[b];
-        }
+  // remove block offsets
+  for (int b = 0; b < n_blocks; ++b) {
+    for (int i = 0; i < block_size; ++i) {
+      const int idx = b * block_size + i;
+      corrected_trace[idx] = trace[idx] - offsets[b];
     }
+  }
 
-    return corrected;
+  return;
+}
+
+void mattak::applyBlockOffsetCorrection(const std::vector<double>& trace, std::vector<double>& corrected_trace, std::vector<double>& offsets, int block_size,
+                                        double sampling_rate, double max_frequency, const OffsetCorrectionStrategy method)
+{
+    // check that the block size is non-zero
+    if (block_size == 0)
+        throw std::runtime_error("Block size must be a positive integer!");
+
+    // check that the trace has an integer number of blocks
+    const int n_samples = (int)trace.size();
+    const int n_blocks = n_samples / block_size;
+    if (n_samples == 0 || n_samples % block_size != 0)
+        throw std::runtime_error("Trace length must have a positive integer number of blocks!");
+
+    // ensure output vectors are sized appropriately
+    corrected_trace.clear();
+    corrected_trace.resize(n_samples);
+
+    offsets.clear();
+    offsets.resize(n_blocks);
+
+    // calculate the block offset corrections with the requested method
+    if (method == MEDIAN) 
+        computeBlockOffsetsMedian(trace, offsets, block_size);
+    else if (method == APPROX)
+        computeBlockOffsetsApproximate(trace, offsets, block_size, sampling_rate, max_frequency);
+    else if (method == FIT) 
+        computeBlockOffsetsFit(trace, offsets, block_size, sampling_rate, max_frequency);
+    else if (method == AUTO) 
+        computeBlockOffsetsAuto(trace, offsets, block_size, sampling_rate, max_frequency);
+    else
+        throw std::runtime_error("Unknown block offsets correction strategy requested!");
+    
+    // apply block offset correction    
+    correctBlockOffsets(trace, corrected_trace, offsets, block_size);
+
+    return;
+}
+
+void mattak::applyBlockOffsetCorrection(const std::vector<int>& trace, std::vector<int>& corrected_trace, std::vector<int>& offsets, int block_size, 
+                                        double sampling_rate, double max_frequency, const OffsetCorrectionStrategy method)
+{
+
+  // convert input trace to vector of doubles
+  std::vector<double> trace_double(trace.begin(), trace.end());
+  const int n_samples = (int)trace.size(); 
+ 
+  // ensure other inputs are size appropriately
+  corrected_trace.clear();
+  corrected_trace.resize(n_samples);
+  offsets.clear();
+  offsets.resize(n_samples);
+
+  // create buffers for other vectors
+  std::vector<double> corrected_trace_double;
+  std::vector<double> offsets_double;
+
+  // apply block offset correction
+  applyBlockOffsetCorrection(trace_double, corrected_trace_double, offsets_double, block_size, sampling_rate, max_frequency, method);
+
+  // convert output back to ints
+  std::transform(corrected_trace_double.begin(), corrected_trace_double.end(), corrected_trace.begin(),
+                 [](double val) { return static_cast<int>(val); });
+  std::transform(offsets_double.begin(), offsets_double.end(), offsets.begin(),
+                 [](double val) { return static_cast<int>(val); });
+
+  return;
 }
 
 mattak::CalibratedWaveforms::CalibratedWaveforms(const Waveforms & wf, const Header & hdr,  const VoltageCalibration & vc, bool isOldFirmware)

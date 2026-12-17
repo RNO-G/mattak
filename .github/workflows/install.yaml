@@ -8,14 +8,14 @@ on:
 
 jobs:
   build:
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-latest
 
     steps:
     - uses: actions/checkout@v4
-    - name: Set up Python 3.10
+    - name: Set up Python 3.14
       uses: actions/setup-python@v5
       with:
-        python-version: "3.10"
+        python-version: "3.14"
     - name: Cache pip
       uses: actions/cache@v4
       with:
@@ -64,17 +64,17 @@ jobs:
       id: cache-root
       uses: actions/cache@v4
       with:
-        path: root_v6.30.04.Linux-ubuntu22.04-x86_64-gcc11.4.tar.gz
+        path: root_v6.40.04.Linux-ubuntu26.04-x86_64-gcc15.2.tar.gz 
         key: ${{ runner.os }}
     - name: Download ROOT
       if: steps.cache-root.outputs.cache-hit != 'true'
       run: |
-        wget https://root.cern/download/root_v6.30.04.Linux-ubuntu22.04-x86_64-gcc11.4.tar.gz
+        wget https://root.cern/download/root_v6.40.04.Linux-ubuntu26.04-x86_64-gcc15.2.tar.gz
     - name: Install ROOT
       run: |
         sudo apt-get update  # necessary (at least temporarily) to avoid "404  Not Found IP"-Error
-        sudo apt-get install dpkg-dev cmake g++ gcc binutils libx11-dev libxpm-dev libxft-dev libxext-dev python3 libssl-dev libafterimage0
-        tar -xzf root_v6.30.04.Linux-ubuntu22.04-x86_64-gcc11.4.tar.gz
+        sudo apt-get install dpkg-dev cmake g++ gcc binutils libx11-dev libxpm-dev libxft-dev libxext-dev python3 libssl-dev libafterimage0 libvdt-dev libtbb-dev libgif-dev
+        tar -xzf root_v6.40.04.Linux-ubuntu26.04-x86_64-gcc15.2.tar.gz
         source root/bin/thisroot.sh
     - name: Test installation (ROOT)
       run: |
