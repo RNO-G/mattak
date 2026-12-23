@@ -74,6 +74,11 @@ for st in ${STATIONS} ; do
       run_cmd cp -p $rootdir/runinfo.root $stagedir
       run_cmd cp -p $rootdir/monitoring.root $stagedir
 
+      # Include the voltage calibration log in the outgoing data.
+      if [[ -f "$rootdir/voltage_calibration.log" ]]; then
+        run_cmd cp -p "$rootdir/voltage_calibration.log" "$stagedir/"
+      fi
+
       # copy exactly one calibration file if available
       # only match the name written by the DAQ, e.g. volCalConsts_pol9_s11_1692323997-1692325464.root
       # (in particular not the already renamed volCalConsts_pol9_s<st>_<run>.root)
@@ -84,8 +89,8 @@ for st in ${STATIONS} ; do
         # Rename the calibration file to a new standard name (including run number rather than time stamps)
         # With an update of the daq software this will become obsolete, as the calibration file will be named
         # correctly from the start. Until then, we need to rename it here.
-        run_cmd mv "${calibration_file[0]}" "${rootdir}/volCalConsts_pol9_s${st}_${brun}.root"
-        run_cmd cp -p "${rootdir}/volCalConsts_pol9_s${st}_${brun}.root" "${stagedir}/volCalConsts_pol9_s${st}_${brun}.root"
+        run_cmd mv "${calibration_file[0]}" "${rootdir}/volCalConsts_s${st}_${brun}.root"
+        run_cmd cp -p "${rootdir}/volCalConsts_s${st}_${brun}.root" "${stagedir}/volCalConsts_s${st}_${brun}.root"
       fi
 
       log_info "RUN rno-g-combine"
@@ -102,6 +107,6 @@ for st in ${STATIONS} ; do
     fi
   done
   # synchronize ingress with archived
-  run_cmd rsync -a --exclude=".*" "$INGRESS/station${st}/" "$ARCHIVED/station${st}/"
+  run_cmd rsync -a --exclude=".*" --exclude="*.tmp" "$INGRESS/station${st}/" "$ARCHIVED/station${st}/"
   log_info "DONE, ingress --> archive synced"
 done

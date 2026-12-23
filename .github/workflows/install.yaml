@@ -43,7 +43,11 @@ jobs:
         key: benchmark-data-${{ github.job }}
         # history from before the job split
         restore-keys: benchmark-data
-    - name: Test installation
+    - name: Install FFTW3
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y libfftw3-dev
+    - name: Test installation (ROOTless)
       run: |
         pip install -v .
     - name: Read a sample file
@@ -109,6 +113,10 @@ jobs:
         key: benchmark-data-${{ github.job }}
         # history from before the job split
         restore-keys: benchmark-data
+    - name: Install FFTW3
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y libfftw3-dev
     - name: Test installation
       run: |
         pip install -v .
