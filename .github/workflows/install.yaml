@@ -47,7 +47,7 @@ jobs:
       run: |
         sudo apt-get update
         sudo apt-get install -y libfftw3-dev
-    - name: Test installation (ROOTless)
+    - name: Test installation
       run: |
         pip install -v .
     - name: Read a sample file
