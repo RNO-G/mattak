@@ -115,8 +115,8 @@ jobs:
         restore-keys: benchmark-data
     - name: Install FFTW3
       run: |
-        sudo apt-get update
-        sudo apt-get install -y libfftw3-dev
+        apt-get update
+        apt-get install -y libfftw3-dev
     - name: Test installation
       run: |
         pip install -v .
