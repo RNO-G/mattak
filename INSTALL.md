@@ -2,7 +2,11 @@
 
 `mattak` is a C++ library that also has a python API. This manual includes a description of how to "Build mattak from source" as well as how to install it via pip. The former is relevant for all those who like to contribute to / develop the C++ version, while the latter is sufficient when using mattak in python only. The python API supports either a ROOT or uproot backend for reading data. Depending on which backend you use, the requirements may differ. For users interesting in reading data you may want to also read doc/ReadingData.md.
 
-Keep in mind that mattak is shipped with RNO-G's cvmfs environments! So you do not need to install it yourself and can make use of the cvmfs installation if you are not planning on making changes to mattak. For more information see `/cvmfs/rnog.opensciencegrid.org/software/README.md` on your local cluster with cvmfs access.
+Keep in mind that mattak is shipped with RNO-G's cvmfs environments! So you do not need to install it yourself and can make use of the cvmfs installation if you are not planning on making changes to mattak. For more information see `/cvmfs/rnog.opensciencegrid.org/software/README.md` on your local cluster with cvmfs access. 
+
+If you need a local installation of mattak for development you can still use RNO-G's cvmfs. Simply source the cvmfs setup file, follow the mattak installation instructions below, and prepend the path to the directory containing `libmattak.so` to your `LD_LIBRARY_PATH`. If you install with pip this will be something like `/path/to/venv/lib/python<version>/site-packages/mattak/build/lib`. If you build from source it will be `$RNO_G_INSTALL_DIR/lib`. 
+
+You can use your local installation from Python as well, depending upon your installation method. If you pip installed with the editable flag, your local install will automatically take precedence over the cvmfs version. If you pip installed without the editable flag, the simplest solution is to `cd /path/to/venv`, `mkdir mattak_py`, `cd mattak_py`, `ln -s /path/to/venv/lib/python<version>/site-packages/mattak mattak`, and then prepend `/path/to/venv/mattak_py` to your `PYTHONPATH`. If you built from source, you should prepend `/path/to/mattak/py` to `PYTHONPATH`. Note that the python build you use MUST come from the same build as the `libmattak.so` you use.   
 
 ## Installing with pip
 
