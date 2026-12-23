@@ -31,15 +31,65 @@ namespace mattak
   };
 
   // block offset correction functions
+
+  // Compute the block offsets from the median value across the block in time-domain
+  // @param trace: input trace to be corrected
+  // @param offsets: output block offsets
+  // @param block_size: number of samples in each block
   void computeBlockOffsetsMedian(const std::vector<double>& trace, std::vector<double>& offsets, int block_size);
+  
+  // Compute the block offsets from the average value across the block of the low-passed time-domain trace
+  // @param trace: input trace to be corrected
+  // @param offsets: output block offsets
+  // @param block_size: number of samples in each block
+  // @param sampling_rate: sampling rate
+  // @param max_frequency: maximum frequency (in same units as sampling_rate) to consider when calculating the block offsets (usually this should be the lower edge of the signal band)
   void computeBlockOffsetsApproximate(const std::vector<double>& trace, std::vector<double>& offsets, int block_size, double sampling_rate, double max_frequency);
+  
+  // Compute the block offsets by minimizing the error with the block offset model with the low-passed trace in the frequency-domain (see https://rno-g.uchicago.edu/DocDB/cgi-bin/ShowDocument?docid=613)
+  // @param trace: input trace to be corrected
+  // @param offsets: output block offsets
+  // @param block_size: number of samples in each block
+  // @param sampling_rate: sampling rate
+  // @param max_frequency: maximum frequency (in same units as sampling_rate) to consider when calculating the block offsets (usually this should be the lower edge of the signal band)
   void computeBlockOffsetsFit(const std::vector<double>& trace, std::vector<double>& offsets, int block_size, double sampling_rate, double max_frequency);
+  
+  // Compute the block offsets with an automatically chosen method based on the size of the approximate offsets 
+  // @param trace: input trace to be corrected
+  // @param offsets: output block offsets
+  // @param block_size: number of samples in each block
+  // @param sampling_rate: sampling rate
+  // @param max_frequency: maximum frequency (in same units as sampling_rate) to consider when calculating the block offsets (usually this should be the lower edge of the signal band)
   void computeBlockOffsetsAuto(const std::vector<double>& trace, std::vector<double>& offsets, int block_size, double sampling_rate, double max_frequency);
+  
+  // Correct the block offsets 
+  // @param trace: input trace to be corrected
+  // @param corrected_trace: output trace with block offsets removed
+  // @param offsets: input block offsets
+  // @param block_size: number of samples in each block
   void correctBlockOffsets(const std::vector<double>& trace, std::vector<double>& corrected_trace, const std::vector<double>& offsets, int block_size);
+  
+  // Compute and correct the block offsets 
+  // @param trace: input trace to be corrected
+  // @param corrected_trace: output trace with block offsets removed
+  // @param offsets: output block offsets
+  // @param block_size: number of samples in each block
+  // @param sampling_rate: sampling rate
+  // @param max_frequency: maximum frequency (in same units as sampling_rate) to consider when calculating the block offsets (usually this should be the lower edge of the signal band)
+  // @param method: method for calculating the block offsets (default is fit)
   void applyBlockOffsetCorrection(const std::vector<double>& trace, std::vector<double>& corrected_trace, std::vector<double>& offsets, int block_size, 
-                                  double sampling_rate, double max_frequency, const OffsetCorrectionStrategy = OffsetCorrectionStrategy::FIT);
+                                  double sampling_rate, double max_frequency, const OffsetCorrectionStrategy method = OffsetCorrectionStrategy::FIT);
+  
+  // Compute and correct the block offsets (overloaded for vector<int> inputs/outputs, wrapper converts to vector<double> and back) 
+  // @param trace: input trace to be corrected
+  // @param corrected_trace: output trace with block offsets removed
+  // @param offsets: output block offsets
+  // @param block_size: number of samples in each block
+  // @param sampling_rate: sampling rate
+  // @param max_frequency: maximum frequency (in same units as sampling_rate) to consider when calculating the block offsets (usually this should be the lower edge of the signal band)
+  // @param method: method for calculating the block offsets (default is fit)
   void applyBlockOffsetCorrection(const std::vector<int>& trace, std::vector<int>& corrected_trace, std::vector<int>& offsets, int block_size, 
-                                  double sampling_rate, double max_frequency, const OffsetCorrectionStrategy = OffsetCorrectionStrategy::FIT);
+                                  double sampling_rate, double max_frequency, const OffsetCorrectionStrategy method = OffsetCorrectionStrategy::FIT);
 
   struct WaveformPlotOptions
   {

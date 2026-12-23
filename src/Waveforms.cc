@@ -125,6 +125,8 @@ void mattak::computeBlockOffsetsApproximate(const std::vector<double>& trace, st
 
 void mattak::computeBlockOffsetsFit(const std::vector<double>& trace, std::vector<double>& offsets, int block_size, double sampling_rate, double max_frequency)
 {
+  // see https://rno-g.uchicago.edu/DocDB/cgi-bin/ShowDocument?docid=613 for details about this method
+  
   if (block_size <= 0)
     throw std::invalid_argument("block_size must be positive");
 
@@ -258,7 +260,7 @@ void mattak::computeBlockOffsetsAuto(const std::vector<double>& trace, std::vect
     offsets.clear();
     offsets.resize(n_blocks);
 
-    // First compute approximate offsets
+    // First compute approximate offsets to determine whether they are large enough to warrant a costlier calculation with the fit method
     std::vector<double> approx_offsets(n_blocks);
     computeBlockOffsetsApproximate(trace, approx_offsets, block_size, sampling_rate, max_frequency);
 
@@ -307,7 +309,7 @@ void mattak::correctBlockOffsets(const std::vector<double>& trace, std::vector<d
   // remove block offsets
   for (int b = 0; b < n_blocks; ++b) {
     for (int i = 0; i < block_size; ++i) {
-      const int idx = b * block_size + i;
+      const int idx = (b * block_size) + i;
       corrected_trace[idx] = trace[idx] - offsets[b];
     }
   }
