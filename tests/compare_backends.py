@@ -3,6 +3,19 @@ import time
 import numpy
 import argparse
 
+import gc
+import os
+import resource
+
+
+def report_memory(label):
+    with open("/proc/self/statm") as memory_file:
+        resident_pages = int(memory_file.read().split()[1])
+
+    rss_mib = resident_pages * os.sysconf("SC_PAGE_SIZE") / 1024**2
+    peak_mib = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024
+    print(f"[memory] {label}: RSS={rss_mib:.1f} MiB, peak={peak_mib:.1f} MiB",
+          flush=True)
 
 def compare_event_info(ev1, ev2):
 
@@ -32,30 +45,58 @@ if __name__ == "__main__":
 
     calibrated = args.calibrate
 
+    report_memory("before dataset construction")
     dset_pyroot = mattak.Dataset.Dataset(
         args.station, args.run, data_path=args.data_dir,
         backend="pyroot", verbose=True, read_daq_status=True,
         voltage_calibration=args.voltage_calibration)
+    report_memory("after pyroot dataset construction")
 
     dset_uproot = mattak.Dataset.Dataset(
         args.station, args.run, data_path=args.data_dir,
         backend="uproot", verbose=True, read_daq_status=True,
         voltage_calibration=args.voltage_calibration)
 
+    report_memory("after uproot dataset construction")
     dset_pyroot.setEntries((0, 100))
+
     dset_uproot.setEntries((0, 100))
 
+    for name, dset in (("pyroot", dset_pyroot), ("uproot", dset_uproot)):
+        report_memory(f"{name}: before repeated reads")
+
+        for iteration in range(10):
+            # Reuse identical entries to distinguish initialization from ongoing growth.
+            dset.setEntries((0, 100))
+            report_memory(f"{name}: read {iteration + 1}, before wfs")
+
+            wfs = dset.wfs(calibrated=calibrated)
+            report_memory(f"{name}: read {iteration + 1}, after wfs")
+            print(f"  waveform array: {wfs.nbytes / 1024**2:.1f} MiB",
+                  flush=True)
+
+            del wfs
+            gc.collect()
+            report_memory(f"{name}: read {iteration + 1}, after deletion")
+
+    print("Reading pyroot waveforms", flush=True)
     wfs = dset_pyroot.wfs(calibrated=calibrated)
-    print(wfs)
+    print(f"pyroot complete: shape={wfs.shape}, bytes={wfs.nbytes}", flush=True)
+
+    print("Reading uproot waveforms", flush=True)
+    wfs_uproot = dset_uproot.wfs(calibrated=calibrated)
+    print(f"uproot complete: shape={wfs_uproot.shape}, bytes={wfs_uproot.nbytes}", flush=True)
 
     if calibrated:
         # 0.0001 -> 0.1 mV (1 ADC -> 0.61mV,  0.6 / sqrt(12) -> 1.76)
         # at maximum of 700mV max tolerance is 0.1 mV + 0.001 * 700 mV = 0.17 mV
         # at minmim of -1300mV max tolerance is 0.1mV + 0.001 * 1300 mV = 0.23 mV
-        assert numpy.allclose(wfs, dset_uproot.wfs(calibrated=calibrated), rtol=0.001, atol=0.0001), "Both backends return different waveforms."
+        assert numpy.allclose(wfs, wfs_uproot, rtol=0.001, atol=0.0001), "Both backends return different waveforms."
     else:
-        assert numpy.all(wfs == dset_uproot.wfs(calibrated=calibrated)), "Backends return different waveforms."
+        assert numpy.all(wfs == wfs_uproot), "Backends return different waveforms."
 
+    print("Waveform comparison complete", flush=True)
+    del wfs, wfs_uproot
 
     eventInfos_pyroot = dset_pyroot.eventInfo()
     eventInfos_uproot = dset_uproot.eventInfo()
