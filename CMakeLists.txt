@@ -39,12 +39,13 @@ if (NOT DEFINED ROOTLESS)
   # Locate the ROOT package and defines a number of variables (e.g. ROOT_INCLUDE_DIRS)
   find_package(ROOT COMPONENTS Matrix Minuit)
 
-  # FFTW3 is shipped in the cvmfs environment
-  find_package(PkgConfig REQUIRED)
-  pkg_check_modules(FFTW REQUIRED fftw3)
-
   if(ROOT_FOUND)
     message(STATUS "Found ROOT from: ${ROOT_INCLUDE_DIRS}")
+
+    # FFTW3 is shipped in the cvmfs environment
+    find_package(PkgConfig REQUIRED)
+    pkg_check_modules(FFTW REQUIRED fftw3)
+
     set(libname mattak)
     set(DICTNAME G__${libname})
 
